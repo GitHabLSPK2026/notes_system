@@ -1,10 +1,15 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <title>$Title$</title>
-</head>
-<body>
-$END$
-</body>
-</html>
+{% extends "base.html" %}
+{% block content %}
+<div class="auth-card">
+    <h2>Вход в систему</h2>
+    <p class="muted">Рады видеть вас снова</p>
+    <form method="post">
+        <label>Логин</label>
+        <input name="login" placeholder="Введите логин" required>
+        <label>Пароль</label>
+        <input name="password" type="password" placeholder="Введите пароль" required>
+        <button class="btn btn-primary btn-block" type="submit">Войти</button>
+    </form>
+    <p class="auth-footer">Нет аккаунта? <a href="{{ url_for('auth.register') }}">Зарегистрироваться</a></p>
+</div>
+{% endblock %} 

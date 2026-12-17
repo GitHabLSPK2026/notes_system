@@ -1,10 +1,104 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <title>$Title$</title>
-</head>
-<body>
-$END$
-</body>
-</html>
+{% extends "base.html" %}
+{% block content %}
+
+<div class="toolbar card">
+    <form method="get" class="filters">
+        <input type="text" name="q" placeholder="🔍 Поиск по заголовку и тексту..." value="{{ q }}">
+        <select name="tag">
+            <option value="">Все теги</option>
+            {% for t in tags %}
+                <option value="{{ t.name }}" {% if t.name == tag_filter %}selected{% endif %}>{{ t.name }}</option>
+            {% endfor %}
+        </select>
+        <select name="sort">
+            <option value="updated_desc" {% if sort == 'updated_desc' %}selected{% endif %}>Сначала новые</option>
+            <option value="title" {% if sort == 'title' %}selected{% endif %}>По заголовку</option>
+        </select>
+        <button class="btn btn-primary" type="submit">Найти</button>
+        {% if q or tag_filter %}
+            <a class="btn btn-ghost" href="{{ url_for('notes.index') }}">Сбросить</a>
+        {% endif %}
+    </form>
+</div>
+
+<div class="card">
+    <h3>✨ Новая заметка</h3>
+    <form method="post" action="{{ url_for('notes.add_note') }}" enctype="multipart/form-data" id="noteForm">
+        <input type="text" name="title" placeholder="Заголовок заметки" required>
+        <textarea name="body" rows="3" placeholder="Текст заметки... Можно вставить картинку из буфера (Ctrl+V) прямо сюда" required></textarea>
+        <input type="text" name="tags" placeholder="Теги через запятую: учёба, идеи, дела">
+
+        <label class="date-label">Дата и время заметки (по умолчанию — сейчас):</label>
+        <input type="datetime-local" name="created_at">
+
+        <div class="upload-box">
+            <p>📎 Перетащите файлы сюда, нажмите «Выбрать файлы» или вставьте скриншот через <b>Ctrl+V</b></p>
+            <input type="file" id="fileInput" name="files" multiple accept="image/*,.pdf,.txt,.doc,.docx">
+            <div id="previewArea" class="preview-area"></div>
+        </div>
+
+        <button class="btn btn-primary" type="submit">Сохранить заметку</button>
+    </form>
+</div>
+
+<div class="notes-header">
+    <h3>Мои заметки ({{ notes|length }})</h3>
+    {% if trash_count > 0 %}
+        <a class="muted" href="{{ url_for('notes.trash') }}">В корзине: {{ trash_count }}</a>
+    {% endif %}
+</div>
+
+{% if notes %}
+<div class="notes-grid">
+    {% for n in notes %}
+        <article class="note-card">
+            <div class="note-top">
+                <h4>{{ n.title }}</h4>
+                <small>{{ n.created_at[:16] }}</small>
+            </div>
+            <p class="note-body">{{ n.body }}</p>
+
+            {% if n.tag_list %}
+                <div class="tags">
+                    {% for t in n.tag_list %}
+                        <span class="tag">#{{ t }}</span>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            {% if n.attachments %}
+                <div class="attachments">
+                    {% for a in n.attachments %}
+                        {% if a.is_image %}
+                            <div class="thumb" onclick="openLightbox('{{ url_for('notes.uploaded_file', filename=a.file_name) }}')">
+                                <img src="{{ url_for('notes.uploaded_file', filename=a.file_name) }}" alt="{{ a.file_name }}">
+                            </div>
+                        {% else %}
+                            <a class="file-chip" href="{{ url_for('notes.uploaded_file', filename=a.file_name) }}" target="_blank">📄 {{ a.file_name }}</a>
+                        {% endif %}
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <form method="post" action="{{ url_for('notes.set_date', note_id=n.id) }}" class="quick-date">
+                <label>Дата создания:</label>
+                <input type="datetime-local" name="created_at" value="{{ n.created_at[:10] }}T{{ n.created_at[11:16] }}">
+                <button class="btn btn-ghost btn-sm" type="submit">Обновить дату</button>
+            </form>
+
+            <div class="note-actions">
+                <a class="btn btn-ghost" href="{{ url_for('notes.edit_note', note_id=n.id) }}">Редактировать</a>
+                <form method="post" action="{{ url_for('notes.delete_note', note_id=n.id) }}">
+                    <button class="btn btn-danger" type="submit">В корзину</button>
+                </form>
+            </div>
+        </article>
+    {% endfor %}
+</div>
+{% else %}
+<div class="card empty-state">
+    <p>Пока нет заметок. Создайте первую — и она появится здесь ✨</p>
+</div>
+{% endif %}
+
+{% endblock %}

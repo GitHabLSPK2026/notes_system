@@ -1,10 +1,49 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <title>$Title$</title>
-</head>
-<body>
-$END$
-</body>
-</html>
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+    <h2>Редактирование заметки</h2>
+
+    {% if attachments %}
+        <label class="date-label">Текущие вложения:</label>
+        <div class="attachments-manage-grid">
+            {% for a in attachments %}
+                <div class="attachment-manage">
+                    {% if a.is_image %}
+                        <img class="attachment-thumb"
+                             src="{{ url_for('notes.uploaded_file', filename=a.file_name) }}"
+                             alt="{{ a.file_name }}"
+                             onclick="openLightbox('{{ url_for('notes.uploaded_file', filename=a.file_name) }}')">
+                    {% else %}
+                        <a class="file-chip" href="{{ url_for('notes.uploaded_file', filename=a.file_name) }}" target="_blank">📄 {{ a.file_name }}</a>
+                    {% endif %}
+                    <div class="attachment-name" title="{{ a.file_name }}">{{ a.file_name }}</div>
+                    <form method="post" action="{{ url_for('notes.delete_attachment', att_id=a.id) }}">
+                        <button class="btn btn-danger btn-xs" type="submit">Удалить вложение</button>
+                    </form>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <form method="post" enctype="multipart/form-data">
+        <input type="text" name="title" value="{{ note.title }}" required>
+        <textarea name="body" rows="5" required>{{ note.body }}</textarea>
+        <input type="text" name="tags" value="{{ tags_str }}" placeholder="Теги через запятую">
+
+        <label class="date-label">Дата и время создания:</label>
+        <input type="datetime-local" name="created_at" value="{{ note.created_at[:10] }}T{{ note.created_at[11:16] }}">
+
+        <label class="date-label">Дата и время последнего изменения:</label>
+        <input type="datetime-local" name="updated_at" value="{{ note.updated_at[:10] }}T{{ note.updated_at[11:16] }}">
+
+        <div class="upload-box">
+            <p>Добавить ещё вложения (или вставить скриншот через Ctrl+V):</p>
+            <input type="file" id="fileInput" name="files" multiple accept="image/*,.pdf,.txt,.doc,.docx">
+            <div id="previewArea" class="preview-area"></div>
+        </div>
+
+        <button class="btn btn-primary" type="submit">Сохранить изменения</button>
+    </form>
+    <p style="margin-top:14px;"><a href="{{ url_for('notes.index') }}">← Назад к заметкам</a></p>
+</div>
+{% endblock %}

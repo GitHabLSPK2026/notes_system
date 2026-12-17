@@ -1,10 +1,56 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="ru" data-theme="light">
 <head>
-  <meta charset="UTF-8">
-  <title>$Title$</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Система заметок · ПМ.05</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-$END$
+<header class="topbar">
+    <div class="brand">
+        <span class="brand-icon">📝</span>
+        <div>
+            <b>Система заметок</b>
+            <small>УП.ПМ.05 · Макеева А.А.</small>
+        </div>
+    </div>
+    <nav class="nav">
+        <select id="themeSelect" class="theme-select" title="Цветовая тема">
+            <option value="light">☀️ Светлая</option>
+            <option value="dark">🌙 Тёмная</option>
+            <option value="sepia">🍂 Тёплая (сепия)</option>
+            <option value="ocean">🌊 Морская</option>
+        </select>
+
+        {% if session.get('login') %}
+            <a href="{{ url_for('notes.index') }}">Заметки</a>
+            <a href="{{ url_for('notes.trash') }}">Корзина</a>
+            <a href="{{ url_for('notes.export_notes') }}">Экспорт CSV</a>
+            <a class="nav-exit" href="{{ url_for('auth.logout') }}">Выход ({{ session.get('login') }})</a>
+        {% else %}
+            <a href="{{ url_for('auth.login') }}">Вход</a>
+            <a class="btn btn-primary" href="{{ url_for('auth.register') }}">Регистрация</a>
+        {% endif %}
+    </nav>
+</header>
+
+<main class="container">
+    {% with messages = get_flashed_messages() %}
+        {% if messages %}
+            {% for m in messages %}
+                <div class="flash">{{ m }}</div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+</main>
+
+<div id="lightbox" class="lightbox" onclick="closeLightbox()">
+    <img id="lightbox-img" src="" alt="Превью">
+</div>
+
+<script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>

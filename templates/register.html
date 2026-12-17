@@ -1,10 +1,15 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Title</title>
-</head>
-<body>
-
-</body>
-</html>
+{% extends "base.html" %}
+{% block content %}
+<div class="auth-card">
+    <h2>Регистрация</h2>
+    <p class="muted">Создайте личный кабинет для заметок</p>
+    <form method="post">
+        <label>Логин</label>
+        <input name="login" placeholder="Минимум 3 символа" required>
+        <label>Пароль</label>
+        <input name="password" type="password" placeholder="Минимум 6 символов" required>
+        <button class="btn btn-primary btn-block" type="submit">Создать аккаунт</button>
+    </form>
+    <p class="auth-footer">Уже есть аккаунт? <a href="{{ url_for('auth.login') }}">Войти</a></p>
+</div>
+{% endblock %}

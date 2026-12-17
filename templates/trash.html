@@ -1,10 +1,57 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <title>$Title$</title>
-</head>
-<body>
-$END$
-</body>
-</html>
+{% extends "base.html" %}
+{% block content %}
+<div class="card trash-header">
+    <div>
+        <h2>Корзина</h2>
+        <p class="muted">Удалённые заметки можно восстановить или удалить навсегда</p>
+    </div>
+    {% if notes %}
+        <form method="post" action="{{ url_for('notes.empty_trash') }}"
+              onsubmit="return confirm('Точно удалить все заметки из корзины навсегда?');">
+            <button class="btn btn-danger" type="submit">Очистить корзину</button>
+        </form>
+    {% endif %}
+</div>
+
+{% if notes %}
+<div class="notes-grid">
+    {% for n in notes %}
+        <article class="note-card note-trash">
+            <div class="note-top">
+                <h4>{{ n.title }}</h4>
+                <small>{{ n.created_at[:16] }}</small>
+            </div>
+            <p class="note-body">{{ n.body }}</p>
+
+            {% if n.attachments %}
+                <div class="attachments">
+                    {% for a in n.attachments %}
+                        {% if a.is_image %}
+                            <div class="thumb" onclick="openLightbox('{{ url_for('notes.uploaded_file', filename=a.file_name) }}')">
+                                <img src="{{ url_for('notes.uploaded_file', filename=a.file_name) }}" alt="{{ a.file_name }}">
+                            </div>
+                        {% else %}
+                            <span class="file-chip">📎 {{ a.file_name }}</span>
+                        {% endif %}
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <div class="note-actions">
+                <form method="post" action="{{ url_for('notes.restore_note', note_id=n.id) }}">
+                    <button class="btn btn-primary" type="submit">Восстановить</button>
+                </form>
+                <form method="post" action="{{ url_for('notes.delete_forever', note_id=n.id) }}"
+                      onsubmit="return confirm('Удалить заметку навсегда без возможности восстановления?');">
+                    <button class="btn btn-danger" type="submit">Удалить навсегда</button>
+                </form>
+            </div>
+        </article>
+    {% endfor %}
+</div>
+{% else %}
+<div class="card empty-state"><p>Корзина пуста</p></div>
+{% endif %}
+
+<p style="margin-top:16px;"><a href="{{ url_for('notes.index') }}">← К активным заметкам</a></p>
+{% endblock %}
