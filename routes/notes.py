@@ -24,7 +24,19 @@ def normalize_dt(value):
     return value
 
 
+def _valid_date(value):
+    """Проверяет формат YYYY-MM-DD."""
+    if not value:
+        return ""
+    try:
+        datetime.strptime(value, "%Y-%m-%d")
+        return value
+    except ValueError:
+        return ""
+
+
 def _save_files(files, note_id, cur):
+    saved = 0
     for file in files:
         if not file or not file.filename:
             continue
@@ -38,11 +50,17 @@ def _save_files(files, note_id, cur):
             unique_name = f"{name}_{counter}{ext}"
             counter += 1
         path = os.path.join(UPLOAD_DIR, unique_name)
-        file.save(path)
+        try:
+            file.save(path)
+        except OSError:
+            flash(f"Не удалось сохранить файл {unique_name}.")
+            continue
         cur.execute(
             "INSERT INTO ATTACHMENT(file_name, file_path, note_id) VALUES (?, ?, ?)",
             (unique_name, path, note_id)
         )
+        saved += 1
+    return saved
 
 
 def _note_attachments(conn, note_id):
@@ -69,6 +87,8 @@ def index():
     q = request.args.get("q", "").strip()
     tag_filter = request.args.get("tag", "").strip()
     sort = request.args.get("sort", "updated_desc")
+    date_from = _valid_date(request.args.get("date_from", "").strip())
+    date_to = _valid_date(request.args.get("date_to", "").strip())
 
     with get_db() as conn:
         sql = """
@@ -86,6 +106,13 @@ def index():
         if tag_filter:
             sql += " AND EXISTS (SELECT 1 FROM NOTE_TAG nt2 JOIN TAG t2 ON t2.id=nt2.tag_id WHERE nt2.note_id=n.id AND t2.name=?)"
             params.append(tag_filter)
+        if date_from:
+            sql += " AND date(n.created_at) >= date(?)"
+            params.append(date_from)
+        if date_to:
+            sql += " AND date(n.created_at) <= date(?)"
+            params.append(date_to)
+
         sql += " GROUP BY n.id "
         sql += " ORDER BY n.title ASC" if sort == "title" else " ORDER BY n.created_at DESC"
 
@@ -105,7 +132,9 @@ def index():
 
     return render_template(
         "index.html", notes=notes, tags=tags, q=q,
-        tag_filter=tag_filter, sort=sort, trash_count=trash_count
+        tag_filter=tag_filter, sort=sort,
+        date_from=date_from, date_to=date_to,
+        trash_count=trash_count
     )
 
 
@@ -122,35 +151,39 @@ def add_note():
         flash("Заполните заголовок и текст заметки.")
         return redirect(url_for("notes.index"))
 
-    with get_db() as conn:
-        cur = conn.cursor()
-        if created_at:
-            cur.execute(
-                "INSERT INTO NOTE(title, body, user_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-                (title, body, session["user_id"], created_at, created_at)
-            )
-        else:
-            cur.execute(
-                "INSERT INTO NOTE(title, body, user_id) VALUES (?, ?, ?)",
-                (title, body, session["user_id"])
-            )
-        note_id = cur.lastrowid
-
-        for t in [x.strip() for x in tags_raw.split(",") if x.strip()]:
-            row = cur.execute(
-                "SELECT id FROM TAG WHERE name=? AND user_id=?",
-                (t, session["user_id"])
-            ).fetchone()
-            if row:
-                tag_id = row["id"]
+    try:
+        with get_db() as conn:
+            cur = conn.cursor()
+            if created_at:
+                cur.execute(
+                    "INSERT INTO NOTE(title, body, user_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+                    (title, body, session["user_id"], created_at, created_at)
+                )
             else:
-                cur.execute("INSERT INTO TAG(name, user_id) VALUES (?, ?)", (t, session["user_id"]))
-                tag_id = cur.lastrowid
-            cur.execute("INSERT OR IGNORE INTO NOTE_TAG(note_id, tag_id) VALUES (?, ?)", (note_id, tag_id))
+                cur.execute(
+                    "INSERT INTO NOTE(title, body, user_id) VALUES (?, ?, ?)",
+                    (title, body, session["user_id"])
+                )
+            note_id = cur.lastrowid
 
-        files = request.files.getlist("files")
-        _save_files(files, note_id, cur)
-        conn.commit()
+            for t in [x.strip() for x in tags_raw.split(",") if x.strip()]:
+                row = cur.execute(
+                    "SELECT id FROM TAG WHERE name=? AND user_id=?",
+                    (t, session["user_id"])
+                ).fetchone()
+                if row:
+                    tag_id = row["id"]
+                else:
+                    cur.execute("INSERT INTO TAG(name, user_id) VALUES (?, ?)", (t, session["user_id"]))
+                    tag_id = cur.lastrowid
+                cur.execute("INSERT OR IGNORE INTO NOTE_TAG(note_id, tag_id) VALUES (?, ?)", (note_id, tag_id))
+
+            files = request.files.getlist("files")
+            _save_files(files, note_id, cur)
+            conn.commit()
+    except Exception:
+        flash("Ошибка сохранения заметки. Попробуйте ещё раз.")
+        return redirect(url_for("notes.index"))
 
     flash("Заметка сохранена.")
     return redirect(url_for("notes.index"))
@@ -180,27 +213,32 @@ def edit_note(note_id):
                 flash("Заголовок и текст обязательны.")
                 return redirect(url_for("notes.edit_note", note_id=note_id))
 
-            cur = conn.cursor()
-            cur.execute(
-                "UPDATE NOTE SET title=?, body=?, created_at=?, updated_at=? WHERE id=? AND user_id=?",
-                (title, body, created_at, updated_at, note_id, session["user_id"])
-            )
-            cur.execute("DELETE FROM NOTE_TAG WHERE note_id=?", (note_id,))
-            for t in [x.strip() for x in tags_raw.split(",") if x.strip()]:
-                row = cur.execute(
-                    "SELECT id FROM TAG WHERE name=? AND user_id=?",
-                    (t, session["user_id"])
-                ).fetchone()
-                if row:
-                    tag_id = row["id"]
-                else:
-                    cur.execute("INSERT INTO TAG(name, user_id) VALUES (?, ?)", (t, session["user_id"]))
-                    tag_id = cur.lastrowid
-                cur.execute("INSERT OR IGNORE INTO NOTE_TAG(note_id, tag_id) VALUES (?, ?)", (note_id, tag_id))
+            try:
+                cur = conn.cursor()
+                cur.execute(
+                    "UPDATE NOTE SET title=?, body=?, created_at=?, updated_at=? WHERE id=? AND user_id=?",
+                    (title, body, created_at, updated_at, note_id, session["user_id"])
+                )
+                cur.execute("DELETE FROM NOTE_TAG WHERE note_id=?", (note_id,))
+                for t in [x.strip() for x in tags_raw.split(",") if x.strip()]:
+                    row = cur.execute(
+                        "SELECT id FROM TAG WHERE name=? AND user_id=?",
+                        (t, session["user_id"])
+                    ).fetchone()
+                    if row:
+                        tag_id = row["id"]
+                    else:
+                        cur.execute("INSERT INTO TAG(name, user_id) VALUES (?, ?)", (t, session["user_id"]))
+                        tag_id = cur.lastrowid
+                    cur.execute("INSERT OR IGNORE INTO NOTE_TAG(note_id, tag_id) VALUES (?, ?)", (note_id, tag_id))
 
-            files = request.files.getlist("files")
-            _save_files(files, note_id, cur)
-            conn.commit()
+                files = request.files.getlist("files")
+                _save_files(files, note_id, cur)
+                conn.commit()
+            except Exception:
+                flash("Ошибка обновления заметки.")
+                return redirect(url_for("notes.edit_note", note_id=note_id))
+
             flash("Заметка обновлена.")
             return redirect(url_for("notes.index"))
 
@@ -371,24 +409,28 @@ def empty_trash():
 def export_notes():
     if not session.get("user_id"):
         return redirect(url_for("auth.login"))
-    with get_db() as conn:
-        rows = conn.execute("""
-            SELECT n.title, n.body, n.created_at, GROUP_CONCAT(DISTINCT t.name) AS tags
-            FROM NOTE n
-            LEFT JOIN NOTE_TAG nt ON nt.note_id=n.id
-            LEFT JOIN TAG t ON t.id=nt.tag_id
-            WHERE n.user_id=? AND n.status='active'
-            GROUP BY n.id
-            ORDER BY n.created_at DESC
-        """, (session["user_id"],)).fetchall()
-    output = io.StringIO()
-    writer = csv.writer(output, delimiter=";")
-    writer.writerow(["Заголовок", "Текст", "Дата создания", "Теги"])
-    for r in rows:
-        writer.writerow([r["title"], r["body"], r["created_at"], r["tags"] or ""])
-    mem = io.BytesIO(output.getvalue().encode("utf-8-sig"))
-    mem.seek(0)
-    return send_file(mem, mimetype="text/csv", as_attachment=True, download_name="notes_export.csv")
+    try:
+        with get_db() as conn:
+            rows = conn.execute("""
+                SELECT n.title, n.body, n.created_at, GROUP_CONCAT(DISTINCT t.name) AS tags
+                FROM NOTE n
+                LEFT JOIN NOTE_TAG nt ON nt.note_id=n.id
+                LEFT JOIN TAG t ON t.id=nt.tag_id
+                WHERE n.user_id=? AND n.status='active'
+                GROUP BY n.id
+                ORDER BY n.created_at DESC
+            """, (session["user_id"],)).fetchall()
+        output = io.StringIO()
+        writer = csv.writer(output, delimiter=";")
+        writer.writerow(["Заголовок", "Текст", "Дата создания", "Теги"])
+        for r in rows:
+            writer.writerow([r["title"], r["body"], r["created_at"], r["tags"] or ""])
+        mem = io.BytesIO(output.getvalue().encode("utf-8-sig"))
+        mem.seek(0)
+        return send_file(mem, mimetype="text/csv", as_attachment=True, download_name="notes_export.csv")
+    except Exception:
+        flash("Не удалось сформировать файл экспорта.")
+        return redirect(url_for("notes.index"))
 
 
 @notes_bp.route("/uploads/<path:filename>")
