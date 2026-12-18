@@ -20,6 +20,11 @@
         {% if q or tag_filter or date_from or date_to %}
             <a class="btn btn-ghost" href="{{ url_for('notes.index') }}">Сбросить</a>
         {% endif %}
+        {% if show_hidden %}
+            <a class="btn btn-ghost" href="{{ url_for('notes.index') }}">← К обычным</a>
+        {% elif hidden_count > 0 %}
+            <a class="btn btn-ghost" href="{{ url_for('notes.index', hidden=1) }}">Скрытые ({{ hidden_count }})</a>
+        {% endif %}
     </form>
 </div>
 
@@ -27,14 +32,25 @@
     <h3>✨ Новая заметка</h3>
     <form method="post" action="{{ url_for('notes.add_note') }}" enctype="multipart/form-data" id="noteForm">
         <input type="text" name="title" placeholder="Заголовок заметки" required>
-        <textarea name="body" rows="3" placeholder="Текст заметки... Можно вставить картинку из буфера (Ctrl+V) прямо сюда" required></textarea>
+        <textarea name="body" id="noteBody" rows="3" placeholder="Текст заметки... Вставьте картинку из буфера (Ctrl+V) или стикер [cat]" required></textarea>
+
+        <div class="sticker-bar">
+            <span class="muted">Стикеры:</span>
+            <button type="button" class="sticker-btn" data-sticker="[cat]">🐱 Котик</button>
+            <button type="button" class="sticker-btn" data-sticker="⭐">⭐</button>
+            <button type="button" class="sticker-btn" data-sticker="📌">📌</button>
+            <button type="button" class="sticker-btn" data-sticker="✅">✅</button>
+            <button type="button" class="sticker-btn" data-sticker="💡">💡</button>
+            <button type="button" class="sticker-btn" data-sticker="🔥">🔥</button>
+        </div>
+
         <input type="text" name="tags" placeholder="Теги через запятую: учёба, идеи, дела">
 
         <label class="date-label">Дата и время заметки (по умолчанию — сейчас):</label>
         <input type="datetime-local" name="created_at">
 
         <div class="upload-box">
-            <p>📎 Перетащите файлы сюда, нажмите «Выбрать файлы» или вставьте скриншот через <b>Ctrl+V</b></p>
+            <p>📎 Выберите файлы или вставьте скриншот через <b>Ctrl+V</b></p>
             <input type="file" id="fileInput" name="files" multiple accept="image/*,.pdf,.txt,.doc,.docx">
             <div id="previewArea" class="preview-area"></div>
         </div>
@@ -44,21 +60,30 @@
 </div>
 
 <div class="notes-header">
-    <h3>Мои заметки ({{ notes|length }})</h3>
-    {% if trash_count > 0 %}
-        <a class="muted" href="{{ url_for('notes.trash') }}">В корзине: {{ trash_count }}</a>
-    {% endif %}
+    <h3>{% if show_hidden %}Скрытые заметки{% else %}Мои заметки{% endif %} ({{ notes|length }})</h3>
+    <div class="muted">
+        {% if trash_count > 0 %}<a href="{{ url_for('notes.trash') }}">В корзине: {{ trash_count }}</a>{% endif %}
+    </div>
 </div>
 
 {% if notes %}
+<form id="bulkForm" method="post" action="{{ url_for('notes.bulk_action') }}" class="bulk-bar">
+    <button class="btn btn-ghost btn-sm" type="submit" name="action" value="hide">Скрыть выбранные</button>
+    <button class="btn btn-ghost btn-sm" type="submit" name="action" value="unhide">Показать выбранные</button>
+    <button class="btn btn-danger btn-sm" type="submit" name="action" value="trash">В корзину выбранные</button>
+</form>
+
 <div class="notes-grid">
     {% for n in notes %}
-        <article class="note-card">
+        <article class="note-card {% if n.is_hidden %}note-hidden{% endif %}">
             <div class="note-top">
+                <label class="note-check">
+                    <input type="checkbox" name="note_ids" value="{{ n.id }}" form="bulkForm">
+                </label>
                 <h4>{{ n.title }}</h4>
                 <small>{{ n.created_at[:16] }}</small>
             </div>
-            <p class="note-body">{{ n.body }}</p>
+            <p class="note-body">{{ n.body | stickers }}</p>
 
             {% if n.tag_list %}
                 <div class="tags">
@@ -83,12 +108,21 @@
             {% endif %}
 
             <form method="post" action="{{ url_for('notes.set_date', note_id=n.id) }}" class="quick-date">
-                <label>Дата создания:</label>
+                <label>Дата:</label>
                 <input type="datetime-local" name="created_at" value="{{ n.created_at[:10] }}T{{ n.created_at[11:16] }}">
-                <button class="btn btn-ghost btn-sm" type="submit">Обновить дату</button>
+                <button class="btn btn-ghost btn-sm" type="submit">OK</button>
             </form>
 
             <div class="note-actions">
+                {% if n.is_hidden %}
+                    <form method="post" action="{{ url_for('notes.unhide_note', note_id=n.id) }}">
+                        <button class="btn btn-primary btn-sm" type="submit">Показать</button>
+                    </form>
+                {% else %}
+                    <form method="post" action="{{ url_for('notes.hide_note', note_id=n.id) }}">
+                        <button class="btn btn-ghost btn-sm" type="submit">Скрыть</button>
+                    </form>
+                {% endif %}
                 <a class="btn btn-ghost" href="{{ url_for('notes.edit_note', note_id=n.id) }}">Редактировать</a>
                 <form method="post" action="{{ url_for('notes.delete_note', note_id=n.id) }}">
                     <button class="btn btn-danger" type="submit">В корзину</button>
@@ -99,7 +133,7 @@
 </div>
 {% else %}
 <div class="card empty-state">
-    <p>Пока нет заметок. Создайте первую — и она появится здесь ✨</p>
+    <p>{% if show_hidden %}Скрытых заметок нет.{% else %}Пока нет заметок. Создайте первую!{% endif %}</p>
 </div>
 {% endif %}
 

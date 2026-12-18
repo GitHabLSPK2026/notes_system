@@ -1,19 +1,30 @@
-// --- Тема ---
-(function initTheme() {
-    const saved = localStorage.getItem("notes_theme") || "light";
-    document.documentElement.setAttribute("data-theme", saved);
+// Темы и расположение
+(function initPrefs() {
+    const savedTheme = localStorage.getItem("notes_theme") || "light";
+    const savedLayout = localStorage.getItem("notes_layout") || "grid";
+    document.documentElement.setAttribute("data-theme", savedTheme);
+    document.body.setAttribute("data-layout", savedLayout);
+
     document.addEventListener("DOMContentLoaded", () => {
-        const sel = document.getElementById("themeSelect");
-        if (!sel) return;
-        sel.value = saved;
-        sel.addEventListener("change", () => {
-            document.documentElement.setAttribute("data-theme", sel.value);
-            localStorage.setItem("notes_theme", sel.value);
-        });
+        const tSel = document.getElementById("themeSelect");
+        const lSel = document.getElementById("layoutSelect");
+        if (tSel) {
+            tSel.value = savedTheme;
+            tSel.addEventListener("change", () => {
+                document.documentElement.setAttribute("data-theme", tSel.value);
+                localStorage.setItem("notes_theme", tSel.value);
+            });
+        }
+        if (lSel) {
+            lSel.value = savedLayout;
+            lSel.addEventListener("change", () => {
+                document.body.setAttribute("data-layout", lSel.value);
+                localStorage.setItem("notes_layout", lSel.value);
+            });
+        }
     });
 })();
 
-// --- Лайтбокс ---
 function openLightbox(src) {
     const box = document.getElementById("lightbox");
     const img = document.getElementById("lightbox-img");
@@ -21,22 +32,33 @@ function openLightbox(src) {
     img.src = src;
     box.classList.add("active");
 }
-
 function closeLightbox() {
     const box = document.getElementById("lightbox");
     if (box) box.classList.remove("active");
 }
-
 document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") closeLightbox();
 });
 
-// --- Файлы, превью, Ctrl+V и черновик новой заметки ---
 document.addEventListener("DOMContentLoaded", () => {
+    // Вставка стикеров в текст
+    const noteBody = document.getElementById("noteBody");
+    document.querySelectorAll(".sticker-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const val = btn.dataset.sticker || "";
+            if (!noteBody) return;
+            const start = noteBody.selectionStart || noteBody.value.length;
+            const end = noteBody.selectionEnd || noteBody.value.length;
+            noteBody.value = noteBody.value.slice(0, start) + val + noteBody.value.slice(end);
+            noteBody.focus();
+            noteBody.selectionStart = noteBody.selectionEnd = start + val.length;
+            noteBody.dispatchEvent(new Event("input"));
+        });
+    });
+
     const fileInput = document.getElementById("fileInput");
     const previewArea = document.getElementById("previewArea");
     const form = document.getElementById("noteForm");
-
     if (!fileInput || !previewArea) return;
 
     let collectedFiles = Array.from(fileInput.files || []);
@@ -46,29 +68,24 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function fileToBase64(file) {
         return new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(reader.result);
-            reader.onerror = reject;
-            reader.readAsDataURL(file);
+            const r = new FileReader();
+            r.onload = () => resolve(r.result);
+            r.onerror = reject;
+            r.readAsDataURL(file);
         });
     }
-
     function base64ToFile(dataUrl, name, type) {
         const arr = dataUrl.split(",");
         const mimeMatch = arr[0].match(/:(.*?);/);
         const mime = mimeMatch ? mimeMatch[1] : (type || "application/octet-stream");
         const bstr = atob(arr[1]);
-        let n = bstr.length;
-        const u8arr = new Uint8Array(n);
-        while (n--) {
-            u8arr[n] = bstr.charCodeAt(n);
-        }
-        return new File([u8arr], name || "file", { type: mime });
+        const u8 = new Uint8Array(bstr.length);
+        for (let i = 0; i < bstr.length; i++) u8[i] = bstr.charCodeAt(i);
+        return new File([u8], name || "file", { type: mime });
     }
 
     async function saveDraft() {
         if (!form || isSubmitting) return;
-
         const draft = {
             title: form.querySelector('[name="title"]')?.value || "",
             body: form.querySelector('[name="body"]')?.value || "",
@@ -76,32 +93,15 @@ document.addEventListener("DOMContentLoaded", () => {
             created_at: form.querySelector('[name="created_at"]')?.value || "",
             files: []
         };
-
         for (const f of collectedFiles) {
             if (f.size <= FILE_LIMIT) {
                 try {
-                    const dataUrl = await fileToBase64(f);
-                    draft.files.push({
-                        name: f.name,
-                        type: f.type,
-                        dataUrl: dataUrl
-                    });
-                } catch (e) {
-                    console.warn("Не удалось сохранить файл в черновик:", e);
-                }
+                    draft.files.push({ name: f.name, type: f.type, dataUrl: await fileToBase64(f) });
+                } catch (e) {}
             }
         }
-
-        try {
-            sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-        } catch (e) {
-            try {
-                draft.files = [];
-                sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-            } catch (e2) {
-                console.warn("Черновик не поместился в хранилище браузера");
-            }
-        }
+        try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); }
+        catch (e) { draft.files = []; try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch (e2) {} }
     }
 
     function showDraftNotice() {
@@ -113,10 +113,8 @@ document.addEventListener("DOMContentLoaded", () => {
         notice.style.justifyContent = "space-between";
         notice.style.alignItems = "center";
         notice.style.gap = "10px";
-
         const text = document.createElement("span");
         text.textContent = "📝 Черновик заметки восстановлен.";
-
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "btn btn-ghost btn-sm";
@@ -128,7 +126,6 @@ document.addEventListener("DOMContentLoaded", () => {
             syncInput(false);
             notice.remove();
         };
-
         notice.appendChild(text);
         notice.appendChild(btn);
         form.parentElement.insertBefore(notice, form);
@@ -138,40 +135,25 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!form) return;
         const raw = sessionStorage.getItem(DRAFT_KEY);
         if (!raw) return;
-
         try {
-            const draft = JSON.parse(raw);
-            const titleEl = form.querySelector('[name="title"]');
-            const bodyEl = form.querySelector('[name="body"]');
-            const tagsEl = form.querySelector('[name="tags"]');
-            const dtEl = form.querySelector('[name="created_at"]');
-
-            if (titleEl && !titleEl.value) titleEl.value = draft.title || "";
-            if (bodyEl && !bodyEl.value) bodyEl.value = draft.body || "";
-            if (tagsEl && !tagsEl.value) tagsEl.value = draft.tags || "";
-            if (dtEl && !dtEl.value) dtEl.value = draft.created_at || "";
-
-            if (Array.isArray(draft.files) && draft.files.length) {
-                const restored = [];
-                for (const item of draft.files) {
-                    try {
-                        restored.push(base64ToFile(item.dataUrl, item.name, item.type));
-                    } catch (e) {
-                        console.warn("Не удалось восстановить файл из черновика", e);
-                    }
-                }
-                if (restored.length) {
-                    collectedFiles = restored;
-                    syncInput(false);
-                }
+            const d = JSON.parse(raw);
+            const t = form.querySelector('[name="title"]');
+            const b = form.querySelector('[name="body"]');
+            const tg = form.querySelector('[name="tags"]');
+            const dt = form.querySelector('[name="created_at"]');
+            if (t && !t.value) t.value = d.title || "";
+            if (b && !b.value) b.value = d.body || "";
+            if (tg && !tg.value) tg.value = d.tags || "";
+            if (dt && !dt.value) dt.value = d.created_at || "";
+            if (Array.isArray(d.files) && d.files.length) {
+                collectedFiles = d.files.map((item) => {
+                    try { return base64ToFile(item.dataUrl, item.name, item.type); }
+                    catch (e) { return null; }
+                }).filter(Boolean);
+                syncInput(false);
             }
-
-            if (draft.title || draft.body || draft.tags || (draft.files && draft.files.length)) {
-                showDraftNotice();
-            }
-        } catch (e) {
-            console.warn("Ошибка восстановления черновика:", e);
-        }
+            if (d.title || d.body || d.tags || (d.files && d.files.length)) showDraftNotice();
+        } catch (e) {}
     }
 
     function syncInput(shouldSave = true) {
@@ -187,18 +169,12 @@ document.addEventListener("DOMContentLoaded", () => {
         collectedFiles.forEach((file, idx) => {
             const div = document.createElement("div");
             div.className = "preview-item";
-
             const btn = document.createElement("button");
             btn.type = "button";
             btn.className = "preview-remove";
             btn.textContent = "×";
-            btn.title = "Убрать файл";
-            btn.onclick = () => {
-                collectedFiles.splice(idx, 1);
-                syncInput();
-            };
+            btn.onclick = () => { collectedFiles.splice(idx, 1); syncInput(); };
             div.appendChild(btn);
-
             if (file.type.startsWith("image/")) {
                 const img = document.createElement("img");
                 img.src = URL.createObjectURL(file);
@@ -206,10 +182,8 @@ document.addEventListener("DOMContentLoaded", () => {
             } else {
                 const icon = document.createElement("span");
                 icon.textContent = "📄";
-                icon.style.fontSize = "28px";
                 div.appendChild(icon);
             }
-
             const name = document.createElement("span");
             name.textContent = file.name || "вставленное_изображение.png";
             div.appendChild(name);
@@ -226,25 +200,30 @@ document.addEventListener("DOMContentLoaded", () => {
     document.addEventListener("paste", (e) => {
         const items = (e.clipboardData || window.clipboardData)?.items;
         if (!items) return;
-        const pastedFiles = [];
+        const pasted = [];
         for (let i = 0; i < items.length; i++) {
             if (items[i].kind === "file") {
                 const f = items[i].getAsFile();
-                if (f) pastedFiles.push(f);
+                if (f) pasted.push(f);
             }
         }
-        if (pastedFiles.length > 0) {
+        if (pasted.length) {
             e.preventDefault();
-            collectedFiles = collectedFiles.concat(pastedFiles);
+            collectedFiles = collectedFiles.concat(pasted);
             syncInput();
         }
     });
 
     if (form) {
-        form.addEventListener("input", () => {
-            saveDraft();
-        });
-        form.addEventListener("submit", () => {
+        form.addEventListener("input", saveDraft);
+        form.addEventListener("submit", (e) => {
+            const title = form.querySelector('[name="title"]')?.value.trim();
+            const body = form.querySelector('[name="body"]')?.value.trim();
+            if (!title || !body) {
+                e.preventDefault();
+                alert("Заполните заголовок и текст заметки.");
+                return;
+            }
             isSubmitting = true;
             sessionStorage.removeItem(DRAFT_KEY);
         });

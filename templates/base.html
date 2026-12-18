@@ -4,12 +4,13 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Система заметок · ПМ.05</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='logo.svg') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
 <header class="topbar">
     <div class="brand">
-        <span class="brand-icon">📝</span>
+        <img class="brand-logo" src="{{ url_for('static', filename='logo.svg') }}" alt="Логотип">
         <div>
             <b>Система заметок</b>
             <small>УП.ПМ.05 · Макеева А.А.</small>
@@ -21,6 +22,12 @@
             <option value="dark">🌙 Тёмная</option>
             <option value="sepia">🍂 Тёплая (сепия)</option>
             <option value="ocean">🌊 Морская</option>
+        </select>
+
+        <select id="layoutSelect" class="theme-select" title="Расположение заметок">
+            <option value="grid">🔲 Карточки</option>
+            <option value="sidebar">📑 Список сбоку</option>
+            <option value="compact">📋 Компактно</option>
         </select>
 
         {% if session.get('login') %}

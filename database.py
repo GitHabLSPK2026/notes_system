@@ -34,6 +34,7 @@ def init_db():
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             status TEXT DEFAULT 'active',
+            is_hidden INTEGER DEFAULT 0,
             user_id INTEGER NOT NULL,
             FOREIGN KEY(user_id) REFERENCES USER(id) ON DELETE CASCADE
         );
@@ -58,4 +59,8 @@ def init_db():
             FOREIGN KEY(note_id) REFERENCES NOTE(id) ON DELETE CASCADE
         );
         """)
+        # безопасная миграция для уже существующей notes.db
+        cols = [r["name"] for r in conn.execute("PRAGMA table_info(NOTE)").fetchall()]
+        if "is_hidden" not in cols:
+            conn.execute("ALTER TABLE NOTE ADD COLUMN is_hidden INTEGER DEFAULT 0")
         conn.commit()

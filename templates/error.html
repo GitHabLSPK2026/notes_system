@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card empty-state">
+    <h2>Ошибка</h2>
+    <p>{{ message }}</p>
+    <p><a class="btn btn-primary" href="{{ url_for('notes.index') }}">На главную</a></p>
+</div>
+{% endblock %}

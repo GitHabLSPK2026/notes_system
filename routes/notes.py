@@ -25,7 +25,6 @@ def normalize_dt(value):
 
 
 def _valid_date(value):
-    """Проверяет формат YYYY-MM-DD."""
     if not value:
         return ""
     try:
@@ -89,10 +88,11 @@ def index():
     sort = request.args.get("sort", "updated_desc")
     date_from = _valid_date(request.args.get("date_from", "").strip())
     date_to = _valid_date(request.args.get("date_to", "").strip())
+    show_hidden = request.args.get("hidden", "0") == "1"
 
     with get_db() as conn:
         sql = """
-        SELECT n.id, n.title, n.body, n.created_at, n.updated_at,
+        SELECT n.id, n.title, n.body, n.created_at, n.updated_at, n.is_hidden,
                GROUP_CONCAT(DISTINCT t.name) AS tags
         FROM NOTE n
         LEFT JOIN NOTE_TAG nt ON nt.note_id = n.id
@@ -100,6 +100,11 @@ def index():
         WHERE n.user_id = ? AND n.status = 'active'
         """
         params = [uid]
+        if show_hidden:
+            sql += " AND n.is_hidden = 1"
+        else:
+            sql += " AND n.is_hidden = 0"
+
         if q:
             sql += " AND (n.title LIKE ? OR n.body LIKE ?)"
             params += [f"%{q}%", f"%{q}%"]
@@ -129,11 +134,15 @@ def index():
         trash_count = conn.execute(
             "SELECT COUNT(*) FROM NOTE WHERE user_id=? AND status='trash'", (uid,)
         ).fetchone()[0]
+        hidden_count = conn.execute(
+            "SELECT COUNT(*) FROM NOTE WHERE user_id=? AND status='active' AND is_hidden=1", (uid,)
+        ).fetchone()[0]
 
     return render_template(
         "index.html", notes=notes, tags=tags, q=q,
         tag_filter=tag_filter, sort=sort,
         date_from=date_from, date_to=date_to,
+        show_hidden=show_hidden, hidden_count=hidden_count,
         trash_count=trash_count
     )
 
@@ -269,6 +278,65 @@ def set_date(note_id):
         conn.commit()
     flash("Дата и время заметки обновлены.")
     return redirect(url_for("notes.index"))
+
+
+@notes_bp.route("/hide/<int:note_id>", methods=["POST"])
+def hide_note(note_id):
+    if not session.get("user_id"):
+        return redirect(url_for("auth.login"))
+    with get_db() as conn:
+        conn.execute(
+            "UPDATE NOTE SET is_hidden=1 WHERE id=? AND user_id=?",
+            (note_id, session["user_id"])
+        )
+        conn.commit()
+    flash("Заметка скрыта.")
+    return redirect(url_for("notes.index"))
+
+
+@notes_bp.route("/unhide/<int:note_id>", methods=["POST"])
+def unhide_note(note_id):
+    if not session.get("user_id"):
+        return redirect(url_for("auth.login"))
+    with get_db() as conn:
+        conn.execute(
+            "UPDATE NOTE SET is_hidden=0 WHERE id=? AND user_id=?",
+            (note_id, session["user_id"])
+        )
+        conn.commit()
+    flash("Заметка снова показана.")
+    return redirect(request.referrer or url_for("notes.index"))
+
+
+@notes_bp.route("/bulk", methods=["POST"])
+def bulk_action():
+    if not session.get("user_id"):
+        return redirect(url_for("auth.login"))
+    action = request.form.get("action", "")
+    note_ids = request.form.getlist("note_ids")
+    if not note_ids:
+        flash("Выберите хотя бы одну заметку.")
+        return redirect(request.referrer or url_for("notes.index"))
+
+    uid = session["user_id"]
+    placeholders = ",".join("?" for _ in note_ids)
+    params = [uid] + note_ids
+
+    with get_db() as conn:
+        if action == "hide":
+            conn.execute(f"UPDATE NOTE SET is_hidden=1 WHERE user_id=? AND id IN ({placeholders})", params)
+            flash(f"Скрыто заметок: {len(note_ids)}.")
+        elif action == "unhide":
+            conn.execute(f"UPDATE NOTE SET is_hidden=0 WHERE user_id=? AND id IN ({placeholders})", params)
+            flash(f"Показано заметок: {len(note_ids)}.")
+        elif action == "trash":
+            conn.execute(f"UPDATE NOTE SET status='trash', updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND id IN ({placeholders})", params)
+            flash(f"Перемещено в корзину: {len(note_ids)}.")
+        else:
+            flash("Неизвестное действие.")
+        conn.commit()
+
+    return redirect(request.referrer or url_for("notes.index"))
 
 
 @notes_bp.route("/attachment/delete/<int:att_id>", methods=["POST"])
