@@ -62,3 +62,7 @@ pip install -r requirements.txt
 python app.py
 
 3. В правом нижнем углу появится уведомление про порт 5000 — нажать Open in Browser.
+4. ## Документация проекта
+- `PROJECT_STRUCTURE.md` — структура файлов и модулей.
+- `TASKS.md` — план и список задач.
+- `CHANGELOG.md` — журнал изменений по версиям.
